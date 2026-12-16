@@ -3,7 +3,7 @@
 
 Faz duas coisas ao mesmo tempo:
   1. Coleta: consulta a página /status.html de cada logger Solarman a cada N segundos
-     e grava no SQLite (mesma tabela 'leituras' do coletor.py).
+     e grava no SQLite (tabela 'leituras').
   2. Painel web: mostra potência, produção diária e a comparação
      produzido x injetado usando leituras do relógio da CPFL digitadas por você.
 
@@ -128,7 +128,7 @@ def preparar_db(caminho: str) -> None:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute(SQL_LEITURAS)
     colunas = {r["name"] for r in conn.execute("PRAGMA table_info(leituras)")}
-    if "nome" not in colunas:  # banco criado pelo coletor.py
+    if "nome" not in colunas:  # banco de uma versão anterior, sem essa coluna
         conn.execute("ALTER TABLE leituras ADD COLUMN nome TEXT")
     conn.execute(SQL_MEDIDOR)
     conn.execute(SQL_CICLOS)
@@ -974,7 +974,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"erro": "arquivo grande demais"})
                 return
             bruto = self.rfile.read(tam)
-            corpo = {} if url.path == "/api/cpfl/importar" else json.loads(bruto or b"{}")
+            # Exigir estes tipos impede que outro site, aberto num navegador da rede, grave ou apague dados:
+            # o navegador só os envia a outra origem após um preflight, que este servidor não autoriza.
+            importar = url.path == "/api/cpfl/importar"
+            esperado = "application/octet-stream" if importar else "application/json"
+            if self.headers.get_content_type() != esperado:
+                self._json(415, {"erro": f"use Content-Type: {esperado}"})
+                return
+            corpo = {} if importar else json.loads(bruto or b"{}")
         except (ValueError, json.JSONDecodeError):
             self._json(400, {"erro": "corpo inválido"})
             return
