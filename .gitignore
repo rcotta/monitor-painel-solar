@@ -1,0 +1,13 @@
+# ambiente e cache
+.venv/
+__pycache__/
+
+# segredos e dados pessoais
+config.ini
+*.db
+*.db-shm
+*.db-wal
+*.xlsx
+
+# logs
+*.log
